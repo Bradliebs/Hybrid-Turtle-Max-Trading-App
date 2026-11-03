@@ -219,6 +219,36 @@ no valid Trading 212 ISA ticker. `TypesafeReviewSource.latest()` in
 `stock.t212Ticker IS NOT NULL AND stock.t212Ticker != '' AND stock.isaEligible = 1`
 so every daily request is spent on a stock the ISA can actually buy.
 
+### Update 2026-11-03: the PASS-threshold scorecard cannot reach a verdict
+
+Status from `ExecutionLog` and the scorecard:
+* **Live gate.** There are 20 `JEV_ALLOW` rows, 0 `JEV_VETO` and 0 `JEV_SKIPPED`
+  (23 Sep – 13 Oct). The last automated buy was also 13 October. In
+  CAPITAL_PRESERVATION nothing reaches the gate, so its silence since then is
+  expected, not a fault.
+* **Shadow log.** 88 unique real predictions over 24 scan dates, about 4 a day
+  against the 20-request budget. The pick took every A-grade (25 of 25; highest
+  PASS 29%). It disagreed with the grade only on 5 B-grade TAKEs.
+* **Scorecard.** Both primary gates report INSUFFICIENT EVIDENCE. Metric 1 has
+  no would-veto dates. Metric 2 has 4 of its 30 required A-grade dates.
+
+What this means:
+* **Neither veto path has fired.** The 0 vetoes cover both rules: no
+  `CONTRADICTED` or `MIXED` evidence answer, and no PASS at or above the
+  configured threshold (0.6; the code never allows below 0.5).
+* **Primary metric 1 will probably never mature.** It needs would-veto
+  predictions, and the highest A-grade PASS (29%) is far below even the 0.5
+  minimum.
+* **Primary metric 2 is slow.** At the current A-grade rate it would take months
+  to mature.
+* **Using Jev more in its current form adds no information.** More reviews of
+  the same question with the claim visible would cost requests and mostly
+  restate the scanner's grade.
+
+The only route to independent signal is still the separate claim-free request
+described above. That, a sunset date for the veto, and any wider use are owner
+decisions. No rule or threshold was changed.
+
 ## Local Configuration
 
 Use Node 20 or newer with a compatible `better-sqlite3` native build, PowerShell 7,
