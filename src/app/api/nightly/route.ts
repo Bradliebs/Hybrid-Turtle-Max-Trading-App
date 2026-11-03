@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { runHealthCheck } from '@/lib/health-check';
+import { describeHealthIssues, runHealthCheck } from '@/lib/health-check';
 import { generateStopRecommendations, generateTrailingStopRecommendations, updateStopLoss } from '@/lib/stop-manager';
 import { sendNightlySummary } from '@/lib/telegram';
 import type { NightlyPositionDetail, NightlyStopChange, NightlyReadyCandidate, NightlyTriggerMetCandidate, NightlyLaggardAlert, NightlyClimaxAlert, NightlySwapAlert, NightlyWhipsawAlert, NightlyBreadthAlert, NightlyMomentumAlert, NightlyPyramidAlert, NightlyBreakoutFailureAlert } from '@/lib/telegram';
@@ -292,7 +292,10 @@ export async function POST(request: NextRequest) {
     // Step 4a: Collect alerts
     const alerts: string[] = [];
     if (healthReport.overall === 'RED') alerts.push('Health check is RED — review issues before trading');
-    if (healthReport.overall === 'YELLOW') alerts.push('Health check has warnings');
+    if (healthReport.overall === 'YELLOW') {
+      const issues = describeHealthIssues(healthReport.results);
+      alerts.push(issues ? `Health check has warnings — ${issues}` : 'Health check has warnings');
+    }
     if (stopRecs.length > 0) alerts.push(`${stopRecs.length} R-based stop-loss updates recommended`);
     if (trailingStopChanges.length > 0) alerts.push(`${trailingStopChanges.length} trailing ATR stops auto-applied`);
     if (breakoutFailureAlerts.length > 0) alerts.push(`⚠️ ${breakoutFailureAlerts.length} breakout failure(s) — consider exiting`);

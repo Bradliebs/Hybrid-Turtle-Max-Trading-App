@@ -9,8 +9,58 @@ import {
   checkOpenPositionUniqueness,
   tallyInvalidT212TickerRows,
   tallyInvalidYahooTickerRows,
+  checkBrokerSyncFreshness,
+  describeHealthIssues,
 } from './health-check';
 import type { RiskProfileType } from '@/types';
+
+describe('describeHealthIssues', () => {
+  const r = (id: string, status: string) => ({ id, label: `L${id}`, category: 'System', status, message: `m${id}` });
+
+  it('lists non-green checks and caps the list', () => {
+    expect(describeHealthIssues([r('A1', 'GREEN'), r('H6', 'YELLOW')])).toBe('H6 LH6: mH6');
+    expect(describeHealthIssues([r('1', 'YELLOW'), r('2', 'RED'), r('3', 'YELLOW'), r('4', 'YELLOW')], 2))
+      .toBe('1 L1: m1; 2 L2: m2; +2 more');
+    expect(describeHealthIssues([])).toBe('');
+  });
+});
+
+describe('checkBrokerSyncFreshness (H6)', () => {
+  const now = new Date('2026-11-03T15:00:00Z');
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  const user = (isaLastSync: Date | null) => ({
+    t212Connected: false, t212LastSync: null, t212IsaConnected: true, t212IsaLastSync: isaLastSync,
+  });
+
+  const isa = (n: number) => Array.from({ length: n }, () => ({ accountType: 'isa' }));
+
+  it('warns when a connected account is stale with open positions', () => {
+    const result = checkBrokerSyncFreshness(user(hoursAgo(122)), isa(1), now);
+    expect(result.status).toBe('YELLOW');
+    expect(result.message).toContain('ISA last synced 122h ago with 1 open position(s)');
+  });
+
+  it('warns when a connected account has never synced', () => {
+    expect(checkBrokerSyncFreshness(user(null), isa(1), now).status).toBe('YELLOW');
+  });
+
+  it('is green across a normal weekend gap', () => {
+    expect(checkBrokerSyncFreshness(user(hoursAgo(63)), isa(2), now).status).toBe('GREEN');
+  });
+
+  it('is green with no open positions or no connected broker', () => {
+    expect(checkBrokerSyncFreshness(user(hoursAgo(500)), [], now).status).toBe('GREEN');
+    expect(checkBrokerSyncFreshness({ ...user(null), t212IsaConnected: false }, isa(3), now).status).toBe('GREEN');
+  });
+
+  it('ignores a stale account that holds none of the open positions', () => {
+    const both = { t212Connected: true, t212LastSync: hoursAgo(2), t212IsaConnected: true, t212IsaLastSync: hoursAgo(500) };
+    expect(checkBrokerSyncFreshness(both, [{ accountType: 'invest' }, { accountType: null }], now).status).toBe('GREEN');
+    const result = checkBrokerSyncFreshness(both, [{ accountType: 'invest' }, { accountType: 'isa' }], now);
+    expect(result.status).toBe('YELLOW');
+    expect(result.message).not.toContain('Invest');
+  });
+});
 
 // ── Helper: make a minimal position for health checks ──
 function makePos(overrides: Partial<{

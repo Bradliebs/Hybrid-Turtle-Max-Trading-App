@@ -382,6 +382,7 @@ export const HEALTH_CHECK_ITEMS: { id: string; label: string; category: string }
   { id: 'H3', label: 'Database Integrity', category: 'System' },
   { id: 'H4', label: 'Cron Job Active', category: 'System' },
   { id: 'H5', label: 'Data Source', category: 'System' },
+  { id: 'H6', label: 'Broker Sync Fresh', category: 'System' },
 ];
 
 // ---- Stock Data ----

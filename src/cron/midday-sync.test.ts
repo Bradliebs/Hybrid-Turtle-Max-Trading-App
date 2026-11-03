@@ -4,7 +4,32 @@
  * heuristic introduced after the 2026-05-01 "9 vs 6" incident.
  */
 import { describe, it, expect } from 'vitest';
-import { evaluatePositionDrift, POSITION_DRIFT_THRESHOLD } from './midday-sync';
+import { evaluatePositionDrift, findBrokerUnreachableErrors, POSITION_DRIFT_THRESHOLD } from './midday-sync';
+
+describe('findBrokerUnreachableErrors', () => {
+  it('picks up fail-closed broker errors and their account detail', () => {
+    const errs = [
+      'T212 position fetch failed for all accounts — no positions auto-closed',
+      'Invest: 401 Unauthorized',
+      'ISA: timeout',
+      'VOD: skipped — ISA account fetch failed',
+    ];
+    expect(findBrokerUnreachableErrors(errs)).toEqual(errs.slice(0, 3));
+    expect(findBrokerUnreachableErrors(['T212 API call failed: ECONNRESET'])).toHaveLength(1);
+  });
+
+  it('ignores errors that are already alerted or per-ticker', () => {
+    expect(findBrokerUnreachableErrors([
+      'T212 returned 0 positions — possible API error. No positions auto-closed.',
+      'Untracked broker position: isa:VODl_EQ',
+      'VOD: close failed — boom',
+    ])).toEqual([]);
+  });
+
+  it('does not alert on account-prefixed lines without an all-accounts failure', () => {
+    expect(findBrokerUnreachableErrors(['ISA: order history fetch failed: 429'])).toEqual([]);
+  });
+});
 
 describe('evaluatePositionDrift', () => {
   it('returns no-alert when there is no prior measurement', () => {

@@ -57,6 +57,25 @@ export function evaluatePositionDrift(
   return { shouldAlert: delta > threshold, delta, direction };
 }
 
+/**
+ * Returns the sync errors that mean the broker could not be read at all.
+ * position-sync fails closed on these without alerting, so midday-sync must.
+ */
+export function findBrokerUnreachableErrors(errors: string[]): string[] {
+  const failedClosed = errors.some((e) =>
+    e.startsWith('T212 API call failed') ||
+    e.startsWith('T212 position fetch failed for all accounts'),
+  );
+  if (!failedClosed) return [];
+  // Per-account detail lines are only pushed alongside the all-accounts failure.
+  return errors.filter((e) =>
+    e.startsWith('T212 API call failed') ||
+    e.startsWith('T212 position fetch failed for all accounts') ||
+    e.startsWith('Invest: ') ||
+    e.startsWith('ISA: '),
+  );
+}
+
 async function runMiddaySync() {
   const userId = 'default-user';
 
@@ -122,6 +141,22 @@ async function runMiddaySync() {
     if (result.errors.length > 0) {
       for (const err of result.errors) {
         console.warn(`  Warning: ${err}`);
+      }
+      const unreachable = findBrokerUnreachableErrors(result.errors);
+      if (unreachable.length > 0) {
+        try {
+          await sendAlert({
+            type: 'SYSTEM',
+            title: 'Midday sync could not read Trading 212',
+            message: `Position sync could not complete — no positions were auto-closed this run. ${unreachable.join('; ')}. ` +
+              'Stop-outs may go undetected until the broker connection recovers.',
+            data: { errors: unreachable },
+            priority: 'WARNING',
+            telegramDedupeKey: `midday-sync:broker-unreachable:${new Date().toISOString().slice(0, 10)}`,
+          });
+        } catch (alertErr) {
+          console.warn(`  Broker-unreachable alert failed: ${(alertErr as Error).message}`);
+        }
       }
     }
 

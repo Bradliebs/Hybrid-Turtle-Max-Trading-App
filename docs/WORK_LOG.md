@@ -1705,3 +1705,25 @@ Answer: no, not for buy or sell decisions.
   (10% relative drift above the entry cap, i.e. 22% on a 20% cap) so a +1%
   mark-to-market gain (`VEEV` at 20.47% of equity) does not flip `HealthCheck`
   to `YELLOW`.
+
+## 2026-11-03 — Broker-sync silent-failure hardening + FX-drag evidence
+
+- **Problem:** every midday sync since ~29 Oct hit the zero-positions guard in
+  `src/lib/position-sync.ts` silently (phantom OPEN `VEEV`). Equity and
+  `lastSync` went stale while HealthCheck stayed GREEN.
+- **Fixed:** the zero-positions guard now alerts (`BROKER_SYNC_FAILURE`,
+  24h throttle) and proceeds only when the account summary confirms the
+  account is flat (`isBrokerFlatConfirmedBySummary`).
+- **Added:** H6 broker-sync freshness check (per account, YELLOW only, 72h).
+  Nightly YELLOW Telegram now lists the non-green checks
+  (`describeHealthIssues`).
+- **Added:** midday-sync alert when position sync fails closed on all accounts
+  (`findBrokerUnreachableErrors`). The heartbeat stays `OK` because drift
+  detection depends on it.
+- **Evidence (read-only):** 40 of 41 closed trades are non-GBP. Estimated
+  round-trip FX (0.15%/side) averages 0.074R (max 0.60R).
+  `realisedPnlR` is gross price-R, so the true net expectancy is about
+  -0.21R, not -0.135R. No gate added; an advisory FX-in-R display is pending a
+  user decision.
+- Reviewed independently (claude-sonnet-5.5, 2 rounds). Tests: 305/305, tsc
+  and lint clean.

@@ -4,7 +4,9 @@
  * Consumes: trading212-dual.ts, trading212.ts, prisma.ts, market-data.ts, alert-service.ts, ev-tracker.ts
  * Risk-sensitive: YES — auto-closes positions based on T212 state
  * Last modified: 2026-03-02
- * Notes: NEVER closes positions if T212 API fails or returns zero positions.
+ * Notes: NEVER closes positions if T212 API fails. Zero returned positions are
+ *        trusted only when every fetched account summary also reports zero
+ *        investments (value and cost); otherwise the sync aborts and alerts.
  *        Uses Position.t212Ticker or Stock.t212Ticker for matching.
  *        Dual-account aware (ISA + INVEST).
  */
@@ -14,6 +16,7 @@ import {
   DualT212Client,
   getCredentialsForAccount,
   validateDualCredentials,
+  type DualAccountResult,
 } from '@/lib/trading212-dual';
 import {
   mapT212Position,
@@ -55,6 +58,28 @@ export function shouldFetchOrderHistoryForSync(options: {
   detectUntrackedSales: boolean;
 }): boolean {
   return options.hasMissingTrackedPosition || options.detectUntrackedSales;
+}
+
+/**
+ * An empty positions list is only trusted when it is corroborated by a second,
+ * independent endpoint: every successfully fetched account summary must report
+ * zero invested value and zero invested cost. Any missing or non-zero figure
+ * keeps the "possible API error" guard in force.
+ */
+export function isBrokerFlatConfirmedBySummary(
+  dualResult: Pick<DualAccountResult, 'invest' | 'isa'>,
+  investFailed: boolean,
+  isaFailed: boolean
+): boolean {
+  const fetched = [
+    investFailed ? null : dualResult.invest,
+    isaFailed ? null : dualResult.isa,
+  ].filter((account): account is NonNullable<typeof account> => account != null);
+  if (fetched.length === 0) return false;
+  return fetched.every(({ positionsFetched, positions, summary }) => positionsFetched
+    && positions.length === 0
+    && Number.isFinite(summary?.investmentsValue) && Math.abs(summary.investmentsValue) < 0.005
+    && Number.isFinite(summary?.investmentsCost) && Math.abs(summary.investmentsCost) < 0.005);
 }
 
 interface LocalBrokerPosition {
@@ -443,7 +468,8 @@ interface ClosureCandidate {
  * Sync HybridTurtle open positions against Trading 212.
  * If T212 no longer holds a position, close it with actual exit data.
  *
- * SAFETY: Aborts entirely (no closures) if T212 API fails or returns 0 positions.
+ * SAFETY: Aborts entirely (no closures) if T212 API fails, or returns 0 positions
+ * without account-summary corroboration that the account is flat.
  */
 export async function syncClosedPositions(userId: string = 'default-user', options: PositionSyncOptions = {}): Promise<PositionSyncResult> {
   const detectUntrackedSalesEnabled = options.detectUntrackedSales ?? true;
@@ -511,10 +537,25 @@ export async function syncClosedPositions(userId: string = 'default-user', optio
   // Build set of T212 tickers currently held across both accounts
   const combinedPositions = dualClient.getCombinedPositions(dualResult);
 
-  // SAFETY: If T212 returns 0 positions across all accounts, suspect API error
+  // SAFETY: If T212 returns 0 positions across all accounts, suspect an API error
+  // unless every fetched account summary independently reports no investments
+  // (the last holding was genuinely sold/stopped out).
   if (combinedPositions.length === 0 && openPositions.length > 0) {
-    result.errors.push('T212 returned 0 positions — possible API error. No positions auto-closed.');
-    return result;
+    if (!isBrokerFlatConfirmedBySummary(dualResult, investFailed, isaFailed)) {
+      result.errors.push('T212 returned 0 positions — possible API error. No positions auto-closed.');
+      await sendAlert({
+        type: 'BROKER_SYNC_FAILURE',
+        priority: 'WARNING',
+        title: 'Broker sync blocked — T212 returned 0 positions',
+        message: `Trading 212 returned no holdings but HybridTurtle still has ${openPositions.length} OPEN position(s), and the account summary does not confirm the account is flat. No positions were closed. Check the T212 app and reconcile manually if a position was sold.`,
+        data: { openPositions: openPositions.map(position => position.stock.ticker) },
+        notificationDedupeKey: 'position-sync:zero-positions-guard',
+        notificationThrottleMs: 24 * 60 * 60_000,
+        telegramDedupeKey: 'position-sync:zero-positions-guard',
+        telegramThrottleMs: 24 * 60 * 60_000,
+      }).catch(() => undefined);
+      return result;
+    }
   }
 
   // Scheduled syncs verify holdings too, so record when each account was last read

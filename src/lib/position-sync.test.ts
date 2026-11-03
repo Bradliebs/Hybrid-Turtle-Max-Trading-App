@@ -546,6 +546,69 @@ describe('syncClosedPositions order-history usage', () => {
     expect(result.closed).toBe(0);
     expect(mocks.positionUpdate).not.toHaveBeenCalled();
     expect(mocks.getOrderHistory).not.toHaveBeenCalled();
+    expect(mocks.sendAlert).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'BROKER_SYNC_FAILURE',
+      telegramDedupeKey: 'position-sync:zero-positions-guard',
+    }));
+  });
+
+  it('closes the last OPEN position when the account summary confirms the broker account is flat', async () => {
+    vi.setSystemTime(new Date('2026-04-30T10:05:00Z'));
+    mocks.positionFindMany.mockResolvedValue([makeDbPosition('VOD')]);
+    mocks.getPositions.mockResolvedValue([]);
+    mocks.getAccountSummary.mockResolvedValue({
+      ...makeAccountSummary(),
+      investments: { currentValue: 0, realizedProfitLoss: -30, totalCost: 0, unrealizedProfitLoss: 0 },
+      totalValue: 5000,
+    });
+    mocks.getOrderHistory.mockResolvedValue([makeSellOrder('VOD')]);
+    const { syncClosedPositions } = await import('./position-sync');
+    const result = await syncClosedPositions('default-user', { detectUntrackedSales: false });
+    expect(result).toMatchObject({ closed: 1, errors: [] });
+    expect(result.equityRefreshed?.combinedTotalValueGbp).toBe(5000);
+    expect(mocks.positionUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'CLOSED', exitPrice: 72, closedBy: 'AUTO_SYNC' }),
+    }));
+    expect(mocks.sendAlert).not.toHaveBeenCalledWith(expect.objectContaining({
+      telegramDedupeKey: 'position-sync:zero-positions-guard',
+    }));
+  });
+
+  it('marks the last OPEN position pending when the account is confirmed flat but no sell evidence exists', async () => {
+    vi.setSystemTime(new Date('2026-04-30T10:05:00Z'));
+    mocks.positionFindMany.mockResolvedValue([makeDbPosition('VOD')]);
+    mocks.getPositions.mockResolvedValue([]);
+    mocks.getAccountSummary.mockResolvedValue({
+      ...makeAccountSummary(),
+      investments: { currentValue: 0, realizedProfitLoss: 0, totalCost: 0, unrealizedProfitLoss: 0 },
+    });
+    mocks.getOrderHistory.mockResolvedValue([]);
+    const { syncClosedPositions } = await import('./position-sync');
+    const result = await syncClosedPositions('default-user', { detectUntrackedSales: false });
+    expect(result.closed).toBe(1);
+    expect(mocks.positionUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'CLOSED', exitPrice: null, realisedPnlGbp: null,
+        exitReason: 'PENDING_BROKER_RECONCILIATION' }),
+    }));
+    expect(mocks.tradeLogCreate).not.toHaveBeenCalled();
+  });
+
+  it('never closes positions in a failed account when the other fetched account is confirmed flat', async () => {
+    vi.setSystemTime(new Date('2026-04-30T10:05:00Z'));
+    mocks.findUnique.mockResolvedValue(connectedDualUser());
+    mocks.positionFindMany.mockResolvedValue([{ ...makeDbPosition('VOD'), accountType: 'isa' }]);
+    mocks.getPositions.mockImplementation(async (key: string) => {
+      if (key === 'isa-key') throw new Error('positions unavailable');
+      return [];
+    });
+    mocks.getAccountSummary.mockImplementation(async (key: string) => key === 'invest-key'
+      ? { ...makeAccountSummary(), investments: { currentValue: 0, realizedProfitLoss: 0, totalCost: 0, unrealizedProfitLoss: 0 } }
+      : makeAccountSummary());
+    mocks.getOrderHistory.mockResolvedValue([makeSellOrder('VOD')]);
+    const { syncClosedPositions } = await import('./position-sync');
+    const result = await syncClosedPositions('default-user', { detectUntrackedSales: false });
+    expect(result).toMatchObject({ closed: 0, skipped: 1 });
+    expect(mocks.positionUpdate).not.toHaveBeenCalled();
   });
 
   it('propagates exit-log failure out of the closure transaction and does not emit EV success', async () => {

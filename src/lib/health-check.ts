@@ -138,6 +138,9 @@ export async function runHealthCheck(userId: string): Promise<HealthCheckReport>
   // ---- H5: Data Source Quality ----
   results.push(await checkDataSource());
 
+  // ---- H6: Broker Sync Freshness ----
+  results.push(checkBrokerSyncFreshness(user, user.positions));
+
   // Determine overall status
   const hasRed = results.some((r) => r.status === 'RED');
   const hasYellow = results.some((r) => r.status === 'YELLOW');
@@ -167,6 +170,57 @@ export async function runHealthCheck(userId: string): Promise<HealthCheckReport>
 }
 
 // ---- Individual Check Functions ----
+
+/**
+ * Short "id label: message" list of non-GREEN checks for the nightly Telegram
+ * alert, so a YELLOW like H6 is actionable instead of a generic "has warnings".
+ */
+export function describeHealthIssues(results: unknown[], max = 3): string {
+  const issues = results.filter((r): r is HealthCheckResult =>
+    typeof r === 'object' && r !== null && 'status' in r && (r as HealthCheckResult).status !== 'GREEN');
+  const shown = issues.slice(0, max).map((r) => `${r.id} ${r.label}: ${r.message}`);
+  if (issues.length > max) shown.push(`+${issues.length - max} more`);
+  return shown.join('; ');
+}
+
+const BROKER_SYNC_STALE_HOURS = 72;
+
+/**
+ * H6: a connected broker account that has not synced for >72h while positions
+ * are OPEN means stops/closures are no longer being verified against T212.
+ * Advisory only (YELLOW) so it never blocks entries on its own.
+ */
+export function checkBrokerSyncFreshness(
+  user: {
+    t212Connected: boolean;
+    t212LastSync: Date | null;
+    t212IsaConnected: boolean;
+    t212IsaLastSync: Date | null;
+  },
+  openPositions: { accountType?: string | null }[],
+  now: Date = new Date()
+): HealthCheckResult {
+  const base = { id: 'H6', label: 'Broker Sync Fresh', category: 'System' } as const;
+  // NULL accountType is treated as invest, matching the per-account grouping in B2.
+  const countFor = (type: 'invest' | 'isa') =>
+    openPositions.filter((p) => (p.accountType ?? 'invest') === type).length;
+  const accounts = [
+    { name: 'Invest', connected: user.t212Connected, lastSync: user.t212LastSync, open: countFor('invest') },
+    { name: 'ISA', connected: user.t212IsaConnected, lastSync: user.t212IsaLastSync, open: countFor('isa') },
+  ].filter((account) => account.connected && account.open > 0);
+  if (accounts.length === 0) {
+    return { ...base, status: 'GREEN', message: 'No connected account with open positions to verify' };
+  }
+  const stale = accounts.filter((account) => !account.lastSync
+    || (now.getTime() - account.lastSync.getTime()) / 3_600_000 > BROKER_SYNC_STALE_HOURS);
+  if (stale.length > 0) {
+    const detail = stale.map((account) => (account.lastSync
+      ? `${account.name} last synced ${Math.floor((now.getTime() - account.lastSync.getTime()) / 3_600_000)}h ago`
+      : `${account.name} never synced`) + ` with ${account.open} open position(s)`).join('; ');
+    return { ...base, status: 'YELLOW', message: `${detail} — check T212 and reconcile` };
+  }
+  return { ...base, status: 'GREEN', message: 'Broker positions synced within 72h' };
+}
 
 async function checkDataFreshness(): Promise<HealthCheckResult> {
   try {

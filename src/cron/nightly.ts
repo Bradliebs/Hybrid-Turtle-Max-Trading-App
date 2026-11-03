@@ -27,7 +27,7 @@
  */
 
 import prisma from '@/lib/prisma';
-import { runHealthCheck } from '@/lib/health-check';
+import { describeHealthIssues, runHealthCheck } from '@/lib/health-check';
 import { generateStopRecommendations, generateTrailingStopRecommendations, updateStopLoss } from '@/lib/stop-manager';
 import { ukLineUnitsIssue } from '@/lib/listing-identity';
 import { getT212LineCurrency } from '@/lib/t212-instruments-cache';
@@ -1075,7 +1075,10 @@ async function runNightlyProcess() {
     const equity = user?.equity || 0;
 
     if (healthReport.overall === 'RED') alerts.push('Health check is RED — review issues before trading');
-    if (healthReport.overall === 'YELLOW') alerts.push('Health check has warnings');
+    if (healthReport.overall === 'YELLOW') {
+      const issues = describeHealthIssues(healthReport.results);
+      alerts.push(issues ? `Health check has warnings — ${issues}` : 'Health check has warnings');
+    }
     if (stopChanges.length > 0) alerts.push(`${stopChanges.length} R-based stop-loss updates auto-applied`);
     if (trailingStopChanges.length > 0) alerts.push(`${trailingStopChanges.length} trailing ATR stops auto-applied`);
     if (gapRiskAlerts.length > 0) alerts.push(`${gapRiskAlerts.length} HIGH_RISK position(s) with overnight gap > 2× ATR%`);
