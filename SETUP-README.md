@@ -1,5 +1,8 @@
 # HybridTurtle Trading Dashboard v6.0
 
+> [!IMPORTANT]
+> Legacy guide. This describes the original breakout system, which is still installed but blocked from buying. The app now opens on the AI Advisor at port 3005. For the current setup, read [Getting Started with the AI Advisor](GETTING-STARTED.md).
+
 A systematic trading dashboard built on the Turtle Trading methodology with modern risk management.
 
 ---

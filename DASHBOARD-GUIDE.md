@@ -1,5 +1,8 @@
 # HybridTurtle Dashboard — Complete Operating Guide
 
+> [!IMPORTANT]
+> Legacy guide. This describes the original breakout system, which is still installed but blocked from buying. The app now opens on the AI Advisor at port 3005. For the current setup, read [Getting Started with the AI Advisor](GETTING-STARTED.md).
+
 > **Version:** 6.0 | **Last Updated:** March 2026
 >
 > Prefer a simpler non-technical walkthrough? See `USER-GUIDE.md`.

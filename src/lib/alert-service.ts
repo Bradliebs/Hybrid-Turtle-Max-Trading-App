@@ -75,6 +75,11 @@ function sendEmailAlert(_payload: AlertPayload): void {
   // No-op — silently skip
 }
 
+export const MUTED_LEGACY_TELEGRAM_TYPES: ReadonlySet<NotificationType> = new Set([
+  'ORPHAN_T212_FILL',
+  'TRADE_TRIGGER',
+]);
+
 // ── Priority → Telegram emoji mapping ───────────────────────────────
 
 function priorityEmoji(priority: AlertPriority): string {
@@ -133,8 +138,8 @@ export async function sendAlert(payload: AlertPayload): Promise<void> {
     console.error('[alert-service] Failed to save notification to DB:', (error as Error).message);
   }
 
-  // Layer 2: Telegram (optional — skip silently if not configured or suppressed)
-  if (!payload.skipTelegram) {
+  // Layer 2: Telegram (optional — skip silently if not configured, suppressed, or muted legacy noise)
+  if (!payload.skipTelegram && !MUTED_LEGACY_TELEGRAM_TYPES.has(payload.type)) {
     try {
       const emoji = priorityEmoji(payload.priority);
       const telegramText = `${emoji} <b>${escapeHtml(payload.title)}</b>\n\n${escapeHtml(payload.message)}`;

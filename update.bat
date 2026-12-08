@@ -17,9 +17,9 @@ echo   HybridTurtle — Updating (v6.0)...
 echo  ===========================================================
 echo.
 
-:: Stop any running HybridTurtle instances on port 3000
+:: Stop any running HybridTurtle dashboard (port recorded by start.bat, default 3005)
 echo  [1/5] Stopping any running dashboard instances...
-powershell -NoProfile -Command "$conns = Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue; if ($conns) { Write-Host '         Stopping dashboard on port 3000...'; $conns | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } }" 2>nul
+powershell -NoProfile -Command "$port = 3005; if (Test-Path '.dashboard-port') { $p = (Get-Content '.dashboard-port' -Raw).Trim(); if ($p -match '^\d+$') { $port = [int]$p } }; $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue; if ($conns) { Write-Host \"         Stopping dashboard on port $port...\"; $conns | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } }" 2>nul
 
 :: Update dependencies
 echo  [2/5] Updating dependencies...

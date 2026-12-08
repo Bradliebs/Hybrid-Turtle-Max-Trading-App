@@ -8,14 +8,16 @@
  * when manual UI testing isn't practical.
  *
  * Usage: npx tsx scripts/smoke-buy-flow.ts
- *        BASE_URL=http://localhost:3000 npx tsx scripts/smoke-buy-flow.ts
+ *        BASE_URL=http://localhost:3005 npx tsx scripts/smoke-buy-flow.ts
+ *        (defaults to the port start.bat recorded in .dashboard-port)
  *
  * Exits non-zero on any check failure.
  */
 
 import { pathToFileURL } from 'url';
+import { getDashboardBaseUrl } from '../src/lib/dashboard-url';
 
-const BASE_URL = process.env.BASE_URL ?? 'http://localhost:3000';
+const BASE_URL = process.env.BASE_URL ?? getDashboardBaseUrl();
 const ALLOW_BLOCKED = process.env.SMOKE_ALLOW_BLOCKED === '1';
 
 interface CheckResult {

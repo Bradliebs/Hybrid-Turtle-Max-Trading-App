@@ -1,5 +1,8 @@
 # HybridTurtle — Beginner's Guide
 
+> [!IMPORTANT]
+> Legacy guide. This describes the original breakout system, which is still installed but blocked from buying. The app now opens on the AI Advisor at port 3005. For the current setup, read [Getting Started with the AI Advisor](GETTING-STARTED.md).
+
 A plain-English guide to installing HybridTurtle and using it every day, whether you only want stock ideas or want it to trade for you.
 
 > **Please read this first.** HybridTurtle is a tool, not financial advice. It follows fixed rules and can still lose money: losing trades are a normal part of trend following. Only trade money you can afford to lose. If you connect a broker, start with a **practice (Demo) account** before using real money.

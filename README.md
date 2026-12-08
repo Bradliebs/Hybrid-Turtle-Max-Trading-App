@@ -12,7 +12,7 @@
 
 Systematic trading workspace built around a Hybrid Turtle process: scan opportunities, enforce risk rules, plan weekly execution, and manage positions with disciplined stop logic.
 
-> **New here?** Start with the **[Beginner's Guide](BEGINNER-GUIDE.md)**. It covers install, first settings, and three ways to use the app: stock ideas only, Trading 212 with you clicking Buy, or fully automatic.
+> **New here?** Start with **[Getting Started with the AI Advisor](GETTING-STARTED.md)**. It covers install, connecting Trading 212, OpenRouter and Telegram, and the rule-bound AI Autopilot that now runs the app. The [Beginner's Guide](BEGINNER-GUIDE.md) and the rest of this README describe the legacy breakout system, which is still installed but blocked from buying by CAPITAL_PRESERVATION mode.
 
 ## Preview
 

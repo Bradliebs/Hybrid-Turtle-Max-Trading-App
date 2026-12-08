@@ -108,16 +108,33 @@ if not exist "tsconfig.json" (
     exit /b 1
 )
 
-:: Kill any stale HybridTurtle processes on port 3000 (only targets port 3000, not all Node)
-echo  Checking for stale processes on port 3000...
-netstat -aon 2>nul | findstr ":3000 " | findstr "LISTENING" >nul 2>&1
+:: Pick a clean port (default 3005 — avoids conflicts with any service on port 3000)
+set DASHBOARD_PORT=3005
+echo  Checking for stale processes on port !DASHBOARD_PORT!...
+netstat -aon 2>nul | findstr ":!DASHBOARD_PORT! " | findstr "LISTENING" >nul 2>&1
 if %errorlevel%==0 (
-    echo          Stopping previous dashboard instance...
-    for /f "tokens=5" %%p in ('netstat -aon ^| findstr ":3000 " ^| findstr "LISTENING"') do taskkill /PID %%p /F >nul 2>&1
+    echo          Stopping previous dashboard instance on port !DASHBOARD_PORT!...
+    for /f "tokens=5" %%p in ('netstat -aon ^| findstr ":!DASHBOARD_PORT! " ^| findstr "LISTENING"') do taskkill /PID %%p /F >nul 2>&1
+    timeout /t 1 /nobreak >nul
 )
 
-:: Wait a moment for the port to free up
-timeout /t 1 /nobreak >nul
+:: If 3005 is still busy, automatically pick the next free port (3006..3015)
+netstat -aon 2>nul | findstr ":!DASHBOARD_PORT! " | findstr "LISTENING" >nul 2>&1
+if %errorlevel%==0 (
+    for /L %%P in (3006,1,3015) do (
+        netstat -aon 2>nul | findstr ":%%P " | findstr "LISTENING" >nul 2>&1
+        if errorlevel 1 (
+            set DASHBOARD_PORT=%%P
+            goto :port_ready
+        )
+    )
+)
+:port_ready
+
+:: Record the chosen port so the watchdog, smoke test and update.bat probe the
+:: real dashboard instead of the legacy port 3000.
+> ".dashboard-port" echo !DASHBOARD_PORT!
+set "BASE_URL=http://localhost:!DASHBOARD_PORT!"
 
 :: Surface scheduler ERRORs visibly so silent failures (Windows Task Scheduler
 :: killed an auto-trade run, time-limit drift after a registration script
@@ -166,10 +183,10 @@ if !NEED_BUILD!==1 (
     )
 )
 
-echo  Starting dashboard server...
+echo  Starting dashboard server on port !DASHBOARD_PORT!...
 echo.
 echo  ───────────────────────────────────────────────────────────
-echo   Dashboard will open at: http://localhost:3000
+echo   Dashboard will open at: http://localhost:!DASHBOARD_PORT!/advisor
 echo.
 echo   Keep this window open while using the dashboard.
 echo   Press Ctrl+C or close this window to stop.
@@ -179,9 +196,9 @@ echo.
 :: Open browser once server is ready (polls every 2s, max 60s)
 :: Also prints a readiness confirmation so users know the dashboard is up
 :: After readiness, runs the backend smoke test (non-blocking) to flag regressions
-start /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep 2; try { $r = Invoke-WebRequest -Uri http://localhost:3000/api/system-status -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { Write-Host '  Dashboard READY at http://localhost:3000'; Start-Process http://localhost:3000/dashboard; Start-Process -FilePath 'cmd' -ArgumentList '/c','npm run smoke ^> smoke.log 2^>^&1' -WindowStyle Hidden -WorkingDirectory '%CD%'; exit } } catch {} }; Write-Host '  WARNING: Server did not respond in 60s. Open http://localhost:3000 manually.'"
+start /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep 2; try { $r = Invoke-WebRequest -Uri http://localhost:!DASHBOARD_PORT!/api/system-status -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { Write-Host '  Dashboard READY at http://localhost:!DASHBOARD_PORT!/advisor'; Start-Process http://localhost:!DASHBOARD_PORT!/advisor; Start-Process -FilePath 'cmd' -ArgumentList '/c','npm run smoke ^> smoke.log 2^>^&1' -WindowStyle Hidden -WorkingDirectory '%CD%'; exit } } catch {} }; Write-Host '  WARNING: Server did not respond in 60s. Open http://localhost:!DASHBOARD_PORT!/advisor manually.'"
 
 :: Start the production server (blocks until user closes)
-call npm start
+call npx next start -H 127.0.0.1 -p !DASHBOARD_PORT!
 
 pause

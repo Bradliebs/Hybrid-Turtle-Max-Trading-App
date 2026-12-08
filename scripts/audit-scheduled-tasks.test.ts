@@ -83,6 +83,25 @@ describe('audit-scheduled-tasks.mjs', () => {
     expect(findings.some((finding: { reason: string }) => finding.reason === 'UNTRACKED_HYBRIDTURTLE_TASK')).toBe(false);
   });
 
+  it('accepts disabled pausable legacy trade tasks and recognises the AI Autopilot tasks', () => {
+    const findings = auditScheduledTasks([
+      { TaskName: '\\HybridTurtle-Trade-UK', 'Task To Run': '"C:\\Repo\\auto-trade-task.bat" uk --scheduled', 'Scheduled Task State': 'Disabled', 'Last Result': '0' },
+      { TaskName: '\\HybridTurtle-AdvisorAutopilot-Midday', 'Task To Run': 'cmd.exe /c "C:\\Repo\\scripts\\run-advisor-autopilot.bat"', 'Scheduled Task State': 'Ready', 'Last Result': '0' },
+    ], {
+      repoRoot: 'C:\\Repo',
+      expectedTasks: [{ name: 'HybridTurtle-Trade-UK', requiredPath: 'auto-trade-task.bat', requiredArgument: 'uk', pausable: true }],
+      retiredTasks: [],
+    });
+    expect(findings).toEqual([]);
+  });
+
+  it('still warns when a non-pausable required task is disabled', () => {
+    const findings = auditScheduledTasks([
+      { TaskName: '\\HybridTurtle Nightly', 'Task To Run': '"C:\\Repo\\nightly-task.bat"', 'Scheduled Task State': 'Disabled', 'Last Result': '0' },
+    ], { repoRoot: 'C:\\Repo', expectedTasks: [{ name: 'HybridTurtle Nightly', requiredPath: 'nightly-task.bat' }], retiredTasks: [] });
+    expect(findings).toEqual([expect.objectContaining({ reason: 'TASK_DISABLED' })]);
+  });
+
   it('flags stale missing paths and untracked HybridTurtle tasks', () => {
     const findings = auditScheduledTasks([
       {

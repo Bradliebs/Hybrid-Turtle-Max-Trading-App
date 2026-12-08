@@ -16,6 +16,7 @@ import { createCronLogger } from '@/lib/cron-logger';
 import { spawn, execFile } from 'child_process';
 import path from 'path';
 import { waitForDashboardRecovery } from './watchdog-recovery';
+import { getDashboardBaseUrl, getDashboardPort } from '@/lib/dashboard-url';
 import {
   readRestartState,
   recordFailure,
@@ -24,7 +25,8 @@ import {
   MAX_CONSECUTIVE_RESTART_FAILURES,
 } from './watchdog-restart-budget';
 import { getUKDayOfWeek, getUKHour } from '@/lib/uk-time';
-import { checkSchedulerFindings, parseSchedulerAuditOutput, checkNightlyNotification, checkZeroTradesOnBullishDay, checkNightlyHeartbeatStatus, BUY_DECISION_PHASES, buyableAGradeWhere, type AuditFinding } from './watchdog-checks';
+import { checkSchedulerFindings, parseSchedulerAuditOutput, checkNightlyNotification, checkZeroTradesOnBullishDay, checkNightlyHeartbeatStatus, checkMissedAutopilotRuns, BUY_DECISION_PHASES, buyableAGradeWhere, type AuditFinding } from './watchdog-checks';
+import { OPERATING_MODES, type OperatingMode } from '@/types';
 import { getKillSwitchSettings } from '../../packages/workflow/src';
 
 const log = createCronLogger('watchdog');
@@ -126,10 +128,13 @@ async function runWatchdog(): Promise<void> {
 
   // Check dashboard server on weekdays during market hours (8AM-5PM UK)
   if (isWeekday && now.getHours() >= 8 && now.getHours() < 17) {
+    const dashboardRoot = path.resolve(__dirname, '..', '..');
+    const dashboardPort = getDashboardPort(dashboardRoot);
+    const statusUrl = `${getDashboardBaseUrl(dashboardRoot)}/api/system-status`;
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch('http://localhost:3000/api/system-status', {
+      const res = await fetch(statusUrl, {
         signal: controller.signal,
       });
       clearTimeout(timeout);
@@ -152,7 +157,7 @@ async function runWatchdog(): Promise<void> {
         alerts.push(
           `🚨 WATCHDOG: Dashboard down and auto-restart budget exhausted (${priorState.consecutiveFailures} consecutive failures). ` +
           `Restart attempts are now PAUSED. Run start.bat manually, then delete .watchdog-restart-state.json to re-enable auto-restart. ` +
-          `Likely cause: broken build, failing typecheck, DB migration issue, or port 3000 stuck.`
+          `Likely cause: broken build, failing typecheck, DB migration issue, or port ${dashboardPort} stuck.`
         );
       } else {
         const rootDir = path.resolve(__dirname, '..', '..');
@@ -174,14 +179,17 @@ async function runWatchdog(): Promise<void> {
         });
         restartChild.unref();
 
-        const recovered = await waitForDashboardRecovery();
+        // start.bat may pick a fallback port, so re-resolve after the restart.
+        const recovered = await waitForDashboardRecovery({
+          url: `${getDashboardBaseUrl(rootDir)}/api/system-status`,
+        });
         if (recovered) {
           await recordRecovery().catch((err) =>
             log.warn('Failed to persist recovery state', { error: (err as Error).message })
           );
           log.info('Dashboard recovered after auto-restart');
           alerts.push(
-            '✅ WATCHDOG: Dashboard was not responding on port 3000. Auto-restart succeeded — dashboard recovered.'
+            `✅ WATCHDOG: Dashboard was not responding on port ${dashboardPort}. Auto-restart succeeded — dashboard recovered.`
           );
         } else {
           const nextState = await recordFailure().catch((err) => {
@@ -194,7 +202,7 @@ async function runWatchdog(): Promise<void> {
             budget: MAX_CONSECUTIVE_RESTART_FAILURES,
           });
           alerts.push(
-            `🚨 WATCHDOG: Dashboard was not responding on port 3000. Auto-restart FAILED ` +
+            `🚨 WATCHDOG: Dashboard was not responding on port ${dashboardPort}. Auto-restart FAILED ` +
             `(${failsNow}/${MAX_CONSECUTIVE_RESTART_FAILURES} consecutive failures). ` +
             (failsNow >= MAX_CONSECUTIVE_RESTART_FAILURES
               ? 'Budget exhausted — restart attempts will pause until manually cleared. Run start.bat.'
@@ -229,6 +237,11 @@ async function runWatchdog(): Promise<void> {
 
       const buyAttemptsToday = await countBuyAttemptsSince(todayStart);
 
+      // A blocking legacy operating mode (CAPITAL_PRESERVATION) makes zero buys expected.
+      const legacyUser = await prisma.user.findFirst({ select: { operatingMode: true } });
+      const legacyMode = OPERATING_MODES[(legacyUser?.operatingMode || 'NORMAL') as OperatingMode];
+      const buyingAllowed = legacyMode ? legacyMode.canBuy : true;
+
       const latestScan = await prisma.scan.findFirst({
         orderBy: { runDate: 'desc' },
         select: { id: true, regime: true },
@@ -247,11 +260,21 @@ async function runWatchdog(): Promise<void> {
           buyAttemptsToday,
           ukDayOfWeek: ukDay,
           ukHourOfDay: ukHour,
+          buyingAllowed,
         })
       );
     } catch (err) {
       log.warn('Zero-trades check failed', { error: (err as Error).message });
     }
+  }
+
+  // Check 6: scheduled AI Autopilot slots (15:30, 20:15 UK) that produced no run.
+  try {
+    const { listAutopilotRuns } = await import('@/lib/advisor/autopilot');
+    const runs = await listAutopilotRuns();
+    alerts.push(...checkMissedAutopilotRuns({ runTimesUtc: runs.map((r) => r.ranAtUtc), now: new Date() }));
+  } catch (err) {
+    log.warn('Autopilot missed-run check failed', { error: (err as Error).message });
   }
 
   if (alerts.length === 0) {

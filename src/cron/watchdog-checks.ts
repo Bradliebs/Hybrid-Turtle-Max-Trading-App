@@ -101,6 +101,11 @@ export interface ZeroTradesInputs {
   ukHourOfDay: number;
   /** Earliest UK hour at which the check is meaningful. */
   minHourUk?: number;
+  /**
+   * False when the legacy operating mode blocks buying (e.g.
+   * CAPITAL_PRESERVATION). Zero buys is then the expected outcome.
+   */
+  buyingAllowed?: boolean;
 }
 
 /**
@@ -112,6 +117,7 @@ export interface ZeroTradesInputs {
  */
 export function checkZeroTradesOnBullishDay(input: ZeroTradesInputs): string[] {
   const minHour = input.minHourUk ?? 16;
+  if (input.buyingAllowed === false) return [];
   if (input.ukDayOfWeek < 1 || input.ukDayOfWeek > 5) return [];
   if (input.ukHourOfDay < minHour) return [];
   if (String(input.regime ?? '').toUpperCase() !== 'BULLISH') return [];
@@ -120,6 +126,69 @@ export function checkZeroTradesOnBullishDay(input: ZeroTradesInputs): string[] {
 
   return [
     `⚠️ WATCHDOG: Regime is BULLISH and the latest scan has ${input.aGradeWithShares} valid A-grade buy candidate(s), but auto-trade has logged 0 buy attempts today (UK). All three sessions should have run by ${minHour}:00 UK. Inspect auto-trade.log and run \`npm run sanity:scheduler\`.`,
+  ];
+}
+
+/** Scheduled AI Autopilot slots (UK time), matching register-advisor-autopilot-task.ps1. */
+export const AUTOPILOT_SLOTS_UK = ['15:30', '20:15'] as const;
+const AUTOPILOT_GRACE_MINUTES = 30;
+
+function ukDateAndMinutes(date: Date): { day: string; minutes: number; weekday: number } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
+  return {
+    day: `${get('year')}-${get('month')}-${get('day')}`,
+    minutes: Number(get('hour')) * 60 + Number(get('minute')),
+    weekday,
+  };
+}
+
+const slotMinutes = (slot: string) => {
+  const [h, m] = slot.split(':').map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * Flags scheduled AI Autopilot slots that passed today (UK weekday, plus a
+ * grace period) without any recorded run. Only active once the Autopilot has
+ * run at least once, so installs that never registered it stay quiet.
+ * Pure — unit-testable without prisma.
+ */
+export function checkMissedAutopilotRuns(input: {
+  runTimesUtc: readonly string[];
+  now: Date;
+  slotsUk?: readonly string[];
+  graceMinutes?: number;
+}): string[] {
+  if (input.runTimesUtc.length === 0) return [];
+  const slots = (input.slotsUk ?? AUTOPILOT_SLOTS_UK).map(slotMinutes).sort((a, b) => a - b);
+  const grace = input.graceMinutes ?? AUTOPILOT_GRACE_MINUTES;
+  const now = ukDateAndMinutes(input.now);
+  if (now.weekday < 1 || now.weekday > 5) return [];
+
+  const todayRuns = input.runTimesUtc
+    .map((iso) => new Date(iso))
+    .filter((d) => !Number.isNaN(d.getTime()))
+    .map(ukDateAndMinutes)
+    .filter((r) => r.day === now.day)
+    .map((r) => r.minutes);
+
+  const missed: string[] = [];
+  slots.forEach((start, i) => {
+    if (now.minutes < start + grace) return;
+    const end = slots[i + 1] ?? 24 * 60;
+    if (!todayRuns.some((m) => m >= start && m < end)) {
+      missed.push(`${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`);
+    }
+  });
+  if (missed.length === 0) return [];
+  return [
+    `⚠️ WATCHDOG: AI Autopilot did not record a run for today's ${missed.join(' and ')} UK slot(s). ` +
+    'Check Task Scheduler (HybridTurtle-AdvisorAutopilot-*) and advisor-autopilot.log.',
   ];
 }
 

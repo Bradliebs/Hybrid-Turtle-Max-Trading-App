@@ -713,30 +713,10 @@ export function isNavGroup(entry: NavEntry): entry is NavGroup {
  * Notes: Shared app types and navigation configuration.
  */
 export const MAIN_NAV_ITEMS: NavEntry[] = [
-  { label: 'Dashboard', href: '/dashboard' },
-  { label: 'Portfolio', href: '/portfolio/positions' },
-  { label: 'Scan', href: '/scan' },
-  { label: 'Plan', href: '/plan' },
-  { label: 'Risk', href: '/risk' },
-  {
-    label: 'Analysis',
-    children: [
-      { label: 'Price Accuracy', href: '/price-accuracy' },
-    ],
-  },
-  {
-    label: 'System',
-    children: [
-      { label: 'Alerts', href: '/alerts' },
-      { label: 'Planned Trades', href: '/planned-trades' },
-      { label: 'Stops', href: '/stops' },
-      { label: 'Orders', href: '/orders' },
-      { label: 'Jobs', href: '/jobs' },
-      { label: 'Trade Log', href: '/trade-log' },
-      { label: 'Journal', href: '/journal' },
-      { label: 'Settings', href: '/settings' },
-    ],
-  },
+  { label: 'Advisor', href: '/advisor' },
+  { label: 'Portfolio & Sizing', href: '/advisor/portfolio' },
+  { label: 'Decision Journal', href: '/advisor/journal' },
+  { label: 'Settings', href: '/advisor/settings' },
 ];
 
 export const PORTFOLIO_SUB_NAV: NavItem[] = [

@@ -33,15 +33,16 @@
  *   0 on PASS or WARN, 1 on FAIL. CI / Telegram-friendly.
  *
  * Usage:
- *   npm run sanity:live                 # default: hits localhost:3000
+ *   npm run sanity:live                 # default: the port recorded in .dashboard-port (3005)
  *   npm run sanity:live -- --json       # machine-readable JSON output
  *   BASE_URL=http://... npm run sanity:live
  */
 
 import 'dotenv/config';
 import prisma from '../src/lib/prisma';
+import { getDashboardBaseUrl } from '../src/lib/dashboard-url';
 
-const BASE_URL = process.env.BASE_URL ?? 'http://localhost:3000';
+const BASE_URL = process.env.BASE_URL ?? getDashboardBaseUrl();
 const JSON_MODE = process.argv.includes('--json');
 const SCAN_MAX_AGE_HOURS = 36; // covers a missed nightly + intraday lag
 

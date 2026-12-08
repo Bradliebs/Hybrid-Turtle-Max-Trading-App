@@ -20,12 +20,15 @@ export const EXPECTED_TASKS = [
   { name: 'HybridTurtle Nightly', requiredPath: 'nightly-task.bat', registerScript: 'register-nightly-task.ps1', expectedTimeLimit: 'PT45M' },
   { name: 'HybridTurtle Watchdog', requiredPath: 'watchdog-task.bat', registerScript: 'register-watchdog-task.bat', expectedTimeLimit: 'PT10M' },
   { name: 'HybridTurtle Midday Sync', requiredPath: 'midday-sync-task.bat', registerScript: 'register-midday-sync.ps1', expectedTimeLimit: 'PT15M' },
-  { name: 'HybridTurtle-Scan', requiredPath: 'auto-trade-task.bat', requiredArgument: 'scan', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M' },
-  { name: 'HybridTurtle-Trade-UK', requiredPath: 'auto-trade-task.bat', requiredArgument: 'uk', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M' },
-  { name: 'HybridTurtle-Trade-UKM', requiredPath: 'auto-trade-task.bat', requiredArgument: 'uk-mid', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M' },
-  { name: 'HybridTurtle-Trade-US', requiredPath: 'auto-trade-task.bat', requiredArgument: 'us', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M' },
-  { name: 'HybridTurtle-Trade-USM', requiredPath: 'auto-trade-task.bat', requiredArgument: 'us-mid', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M' },
-  { name: 'HybridTurtle-Trade-USC', requiredPath: 'auto-trade-task.bat', requiredArgument: 'us-close', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M' },
+  // Legacy breakout scan/trade tasks are `pausable` (2026-12-08): the AI Advisor
+  // Autopilot replaced them and CAPITAL_PRESERVATION blocks their buys, so a
+  // disabled state is accepted. scripts/pause-legacy-trade-tasks.ps1 -Restore re-enables them.
+  { name: 'HybridTurtle-Scan', requiredPath: 'auto-trade-task.bat', requiredArgument: 'scan', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M', pausable: true },
+  { name: 'HybridTurtle-Trade-UK', requiredPath: 'auto-trade-task.bat', requiredArgument: 'uk', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M', pausable: true },
+  { name: 'HybridTurtle-Trade-UKM', requiredPath: 'auto-trade-task.bat', requiredArgument: 'uk-mid', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M', pausable: true },
+  { name: 'HybridTurtle-Trade-US', requiredPath: 'auto-trade-task.bat', requiredArgument: 'us', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M', pausable: true },
+  { name: 'HybridTurtle-Trade-USM', requiredPath: 'auto-trade-task.bat', requiredArgument: 'us-mid', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M', pausable: true },
+  { name: 'HybridTurtle-Trade-USC', requiredPath: 'auto-trade-task.bat', requiredArgument: 'us-close', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT30M', pausable: true },
   { name: 'HybridTurtle-HourlyStatus', requiredPath: 'hourly-status-task.bat', registerScript: 'register-auto-trade.bat', expectedTimeLimit: 'PT5M' },
   { name: 'HybridTurtle-MondayBriefing', requiredPath: 'monday-briefing-task.bat', registerScript: 'scripts/register-weekly-tasks.ps1', expectedTimeLimit: 'PT10M' },
   { name: 'HybridTurtle-UKBriefing', requiredPath: 'uk-briefing-task.bat', registerScript: 'scripts/register-weekly-tasks.ps1', expectedTimeLimit: 'PT10M' },
@@ -36,9 +39,12 @@ export const EXPECTED_TASKS = [
   { name: 'HybridTurtle-TelegramHeartbeat', requiredPath: 'telegram-heartbeat-task.bat', registerScript: 'scripts/register-telegram-heartbeat.ps1', expectedTimeLimit: 'PT5M' },
 ];
 
-// Known optional tasks: recognised (not "untracked") but never required. Each has its own dedicated audit.
+// Known optional tasks: recognised (not "untracked") but never required. A
+// disabled optional task is a valid state (no finding).
 export const OPTIONAL_TASKS = [
   { name: 'HybridTurtle-TypesafeReview', audit: 'scripts/audit-typesafe-review-task.ps1' },
+  { name: 'HybridTurtle-AdvisorAutopilot-Midday', registerScript: 'scripts/register-advisor-autopilot-task.ps1' },
+  { name: 'HybridTurtle-AdvisorAutopilot-Evening', registerScript: 'scripts/register-advisor-autopilot-task.ps1' },
 ];
 
 export const RETIRED_TASKS = [
@@ -153,8 +159,11 @@ export function auditScheduledTasks(tasks, options = {}) {
       }
     }
 
+    const optional = optionalNames.has(taskName.toLowerCase());
     if (disabled) {
-      findings.push({ severity: 'WARNING', taskName, reason: retired ? 'RETIRED_TASK_DISABLED' : 'TASK_DISABLED', detail: retired?.reason ?? 'Task is disabled' });
+      if (!optional && !expected?.pausable) {
+        findings.push({ severity: 'WARNING', taskName, reason: retired ? 'RETIRED_TASK_DISABLED' : 'TASK_DISABLED', detail: retired?.reason ?? 'Task is disabled' });
+      }
     } else if (retired) {
       findings.push({ severity: 'ERROR', taskName, reason: 'RETIRED_TASK_ENABLED', detail: retired.reason });
     }
@@ -198,7 +207,7 @@ export function auditScheduledTasks(tasks, options = {}) {
       }
     }
 
-    if (!expected && !retired && !optionalNames.has(taskName.toLowerCase())) {
+    if (!expected && !retired && !optional) {
       findings.push({ severity: 'WARNING', taskName, reason: 'UNTRACKED_HYBRIDTURTLE_TASK', detail: 'Task is not in the expected scheduler manifest' });
     }
   }

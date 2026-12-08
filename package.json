@@ -22,6 +22,7 @@
     "workflow:card": "tsx scripts/show-tonight-workflow-card.ts",
     "signals:run": "tsx scripts/run-signal-scan.ts",
     "signals:view": "tsx scripts/show-signal-candidates.ts",
+    "advisor:autopilot": "tsx scripts/run-advisor-autopilot.ts",
     "risk:state": "tsx -e \"import('dotenv/config').then(() => import('./packages/risk/src').then(m => m.getAccountRiskState().then(s => console.log(JSON.stringify(s, null, 2)))))\"",
     "stops:view": "tsx scripts/show-stop-dashboard.ts",
     "test:unit": "vitest run",

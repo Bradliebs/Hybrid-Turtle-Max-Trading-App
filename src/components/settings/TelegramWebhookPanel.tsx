@@ -175,7 +175,7 @@ export default function TelegramWebhookPanel() {
 
       <p className="text-[10px] text-muted-foreground mb-3">
         Your dashboard must be accessible via a public HTTPS URL for Telegram to deliver messages.
-        Use a tunnel on your local machine: <code className="text-primary-400">ngrok http 3000</code>
+        Use a tunnel on your local machine: <code className="text-primary-400">ngrok http 3005</code>
       </p>
 
       {/* Test inbound */}

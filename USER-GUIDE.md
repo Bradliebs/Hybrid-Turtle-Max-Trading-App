@@ -1,5 +1,8 @@
 # HybridTurtle User Guide (Complete)
 
+> [!IMPORTANT]
+> Legacy guide. This describes the original breakout system, which is still installed but blocked from buying. The app now opens on the AI Advisor at port 3005. For the current setup, read [Getting Started with the AI Advisor](GETTING-STARTED.md).
+
 This guide is for everyday users (including non-coders) who want to run HybridTurtle confidently.
 
 ---

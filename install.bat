@@ -118,7 +118,7 @@ if exist ".env" (
 for /f "tokens=*" %%i in ('powershell -NoProfile -Command "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"') do set NEXTAUTH_SECRET=%%i
 for /f "tokens=*" %%i in ('powershell -NoProfile -Command "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"') do set CRON_SECRET=%%i
 > ".env" echo DATABASE_URL=file:./dev.db
->> ".env" echo NEXTAUTH_URL=http://localhost:3000
+>> ".env" echo NEXTAUTH_URL=http://localhost:3005
 >> ".env" echo NEXTAUTH_SECRET=!NEXTAUTH_SECRET!
 >> ".env" echo ENCRYPTION_SECRET=!NEXTAUTH_SECRET!
 >> ".env" echo CRON_SECRET=!CRON_SECRET!
@@ -347,11 +347,42 @@ if !errorlevel! equ 0 (
 
 :skip_tg_setup
 
+:: ── Optional — AI Portfolio Autopilot schedule ──
+echo.
+echo  ───────────────────────────────────────────────────────────
+echo   AI Portfolio Autopilot schedule (recommended)
+echo  ───────────────────────────────────────────────────────────
+echo.
+echo   Registers two weekday runs ^(15:30 and 20:15^) of the AI advisor's
+echo   rule-bound Autopilot. It starts in ADVISORY mode: it only reviews
+echo   your portfolio and sends a summary - it never trades until you
+echo   choose a higher mode in the dashboard ^(Advisor ^> Settings^).
+echo.
+set /p SETUP_AUTOPILOT="  Register the AI Autopilot schedule? (Y/N): "
+if /i "%SETUP_AUTOPILOT%"=="Y" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%scripts\register-advisor-autopilot-task.ps1" >> "%LOG%" 2>&1
+    if !errorlevel! equ 0 (
+        echo         AI Autopilot schedule registered: 15:30 and 20:15 Mon-Fri
+        >> "%LOG%" echo [%date% %time%] Advisor autopilot tasks registered
+    ) else (
+        echo         !! Could not register the Autopilot schedule. See install.log.
+        echo         !! You can retry later: powershell -File scripts\register-advisor-autopilot-task.ps1
+        >> "%LOG%" echo [%date% %time%] WARN: advisor autopilot task registration failed
+    )
+) else (
+    echo         Skipped - register later with: powershell -File scripts\register-advisor-autopilot-task.ps1
+)
+
 :: ── Optional — Auto-Trade Scheduled Tasks ──
 echo.
 echo  ───────────────────────────────────────────────────────────
-echo   Automated Trading (optional)
+echo   LEGACY Breakout Auto-Trading (optional - NOT recommended)
 echo  ───────────────────────────────────────────────────────────
+echo.
+echo   This is the original HybridTurtle breakout bot. Research in this
+echo   repo found it lost money after Trading 212 FX fees and spreads.
+echo   The AI Autopilot above replaces it. Answer N unless you know
+echo   you need the legacy schedule.
 echo.
 echo   This sets up scheduled tasks that automatically scan for
 echo   confirmed breakout candidates, buy stocks that meet all criteria,
@@ -478,7 +509,7 @@ echo         Weekly digest: 18:00 Sunday
 set "TA_BAT=%~dp0ticker-audit-task.bat"
 schtasks /Delete /TN "HybridTurtle-TickerAudit" /F >> "%LOG%" 2>&1
 schtasks /Create /TN "HybridTurtle-TickerAudit" /SC MONTHLY /D 1 /ST 06:00 /TR "\"%TA_BAT%\" --scheduled" /RL HIGHEST /F >> "%LOG%" 2>&1
-echo         Ticker audit: 06:00 1st+15th monthly
+echo         Ticker audit: 06:00 on the 1st of each month
 
 set "RR_BAT=%~dp0research-refresh-task.bat"
 schtasks /Delete /TN "HybridTurtle-ResearchRefresh" /F >> "%LOG%" 2>&1
@@ -507,7 +538,14 @@ echo   To launch the dashboard:
 echo     - Double-click "HybridTurtle Dashboard" on your Desktop
 echo     - OR run start.bat in this folder
 echo.
-echo   The dashboard will open at: http://localhost:3000
+echo   The dashboard will open at: http://localhost:3005/advisor
+echo   ^(if port 3005 is busy, start.bat picks the next free port 3006-3015^)
+echo.
+echo   First-time setup in the dashboard:
+echo     1. Settings ^(gear^) ^> connect your Trading 212 ISA API key
+echo     2. Advisor ^> Settings ^> paste your OpenRouter API key
+echo        ^(get one at https://openrouter.ai/keys - set a monthly spend cap^)
+echo     3. Advisor ^> Settings ^> Autopilot: leave ADVISORY until you trust it
 echo.
 echo   First run may take a moment while the app compiles.
 if /i "%SETUP_TELEGRAM%"=="Y" (

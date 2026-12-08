@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkSchedulerKills, checkZeroTradesOnBullishDay, checkNightlyHeartbeatStatus, type AuditFinding } from './watchdog-checks';
+import { checkSchedulerKills, checkZeroTradesOnBullishDay, checkNightlyHeartbeatStatus, checkMissedAutopilotRuns, type AuditFinding } from './watchdog-checks';
 import { checkSchedulerFindings, checkNightlyNotification, parseSchedulerAuditOutput, BUY_DECISION_PHASES, buyableAGradeWhere } from './watchdog-checks';
 
 describe('zero-trades inputs for ETF-only and Jev', () => {
@@ -174,5 +174,49 @@ describe('checkNightlyHeartbeatStatus', () => {
     const alerts = checkNightlyHeartbeatStatus('WEIRD_STATE');
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatch(/WEIRD_STATE/);
+  });
+});
+
+describe('legacy operating mode and the zero-trades check', () => {
+  it('stays quiet when the operating mode blocks buying', () => {
+    const base = { regime: 'BULLISH', aGradeWithShares: 3, buyAttemptsToday: 0, ukDayOfWeek: 2, ukHourOfDay: 17 };
+    expect(checkZeroTradesOnBullishDay(base)).toHaveLength(1);
+    expect(checkZeroTradesOnBullishDay({ ...base, buyingAllowed: false })).toEqual([]);
+  });
+});
+
+describe('checkMissedAutopilotRuns', () => {
+  // Tue 8 Dec 2026 (GMT, so UK time equals UTC).
+  const at = (hhmm: string) => new Date(`2026-12-08T${hhmm}:00Z`).toISOString();
+
+  it('stays quiet before any Autopilot run has ever been recorded', () => {
+    expect(checkMissedAutopilotRuns({ runTimesUtc: [], now: new Date(at('22:05')) })).toEqual([]);
+  });
+
+  it('flags the 15:30 slot at the 16:05 watchdog tick when no run landed', () => {
+    const alerts = checkMissedAutopilotRuns({ runTimesUtc: ['2026-12-07T20:15:19Z'], now: new Date(at('16:05')) });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain('15:30');
+    expect(alerts[0]).not.toContain('20:15');
+  });
+
+  it('does not judge a slot before its grace period ends', () => {
+    expect(checkMissedAutopilotRuns({ runTimesUtc: ['2026-12-07T20:15:19Z'], now: new Date(at('15:50')) })).toEqual([]);
+  });
+
+  it('accepts runs inside each slot window and does not let the evening run cover a missed midday', () => {
+    expect(checkMissedAutopilotRuns({ runTimesUtc: [at('15:30'), at('20:15')], now: new Date(at('22:05')) })).toEqual([]);
+    const alerts = checkMissedAutopilotRuns({ runTimesUtc: [at('20:15')], now: new Date(at('22:05')) });
+    expect(alerts[0]).toContain('15:30');
+    expect(alerts[0]).not.toContain('20:15');
+  });
+
+  it('uses UK local time during British Summer Time', () => {
+    // 14:30Z is 15:30 BST on Tue 7 Jul 2026.
+    expect(checkMissedAutopilotRuns({ runTimesUtc: ['2026-07-07T14:30:20Z'], now: new Date('2026-07-07T15:05:00Z') })).toEqual([]);
+  });
+
+  it('ignores weekends', () => {
+    expect(checkMissedAutopilotRuns({ runTimesUtc: [at('15:30')], now: new Date('2026-12-12T22:05:00Z') })).toEqual([]);
   });
 });

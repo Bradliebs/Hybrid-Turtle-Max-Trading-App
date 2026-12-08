@@ -144,4 +144,25 @@ describe('sendAlert', () => {
       },
     });
   });
+
+  it('suppresses Telegram delivery for muted legacy ORPHAN_T212_FILL and TRADE_TRIGGER noise while saving to DB', async () => {
+    const { sendAlert } = await import('./alert-service');
+
+    await sendAlert({
+      type: 'ORPHAN_T212_FILL',
+      title: 'Untracked T212 position — VWRPl_EQ',
+      message: 'Legacy sync notice.',
+      priority: 'WARNING',
+    });
+    await sendAlert({
+      type: 'TRADE_TRIGGER',
+      title: 'MIRM is ready to buy',
+      message: 'Legacy breakout trigger.',
+      priority: 'INFO',
+    });
+
+    expect(notificationCreate).toHaveBeenCalledTimes(2);
+    expect(sendTelegramMessage).not.toHaveBeenCalled();
+    expect(sendThrottledTelegramAlert).not.toHaveBeenCalled();
+  });
 });

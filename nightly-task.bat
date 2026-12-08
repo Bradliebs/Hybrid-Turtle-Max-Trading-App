@@ -38,6 +38,9 @@ echo.
 :: Apply any pending database migrations before running
 call node scripts/auto-migrate.mjs --quiet
 
+:: Rotate oversized root *.log files (keeps one .log.1 generation)
+call node scripts/rotate-logs.mjs
+
 :: Log start timestamp
 echo [%date% %time%] Starting nightly process... >> nightly.log
 

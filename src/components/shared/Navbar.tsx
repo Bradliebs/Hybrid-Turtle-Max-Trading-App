@@ -38,6 +38,9 @@ import {
 } from 'lucide-react';
 
 const iconMap: Record<string, React.ReactNode> = {
+  Advisor: <LayoutDashboard className="w-4 h-4" />,
+  'Portfolio & Sizing': <Briefcase className="w-4 h-4" />,
+  'Decision Journal': <BookOpen className="w-4 h-4" />,
   Dashboard: <LayoutDashboard className="w-4 h-4" />,
   Portfolio: <Briefcase className="w-4 h-4" />,
   Scan: <Search className="w-4 h-4" />,
@@ -155,7 +158,7 @@ export default function Navbar() {
       : { bg: 'bg-primary/15', border: 'border-primary/40', text: 'text-primary-400', dot: 'bg-primary-400' };
 
   const isActive = (href: string) => {
-    if (href === '/dashboard') return pathname === '/dashboard';
+    if (href === '/advisor' || href === '/dashboard') return pathname === href;
     return pathname.startsWith(href);
   };
 
@@ -172,15 +175,15 @@ export default function Navbar() {
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-              <span className="text-white font-bold text-sm">🐢</span>
+          <Link href="/advisor" className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center">
+              <Shield className="w-4 h-4 text-emerald-400" />
             </div>
-            <span className="text-lg font-bold text-foreground">
-              Hybrid<span className="text-primary-500">Turtle</span>
+            <span className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
+              Intelligent <span className="text-emerald-400">Investing</span>
             </span>
-            <span className="hidden sm:inline text-[10px] text-muted-foreground font-mono bg-navy-700/60 px-1.5 py-0.5 rounded border border-border/40">
-              v6.0.0
+            <span className="hidden sm:inline text-[10px] text-emerald-300/90 font-mono bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/25">
+              AI Desk
             </span>
           </Link>
 

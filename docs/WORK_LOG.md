@@ -1727,3 +1727,128 @@ Answer: no, not for buy or sell decisions.
   user decision.
 - Reviewed independently (claude-sonnet-5.5, 2 rounds). Tests: 305/305, tsc
   and lint clean.
+
+## 2026-11-30 - Stripped-down OpenRouter Intelligent Investing & Trading reset
+
+- Rebuilt the user-facing application around the operator's "Intelligent
+  Investing & Trading" framework powered by OpenRouter while preserving all
+  load-bearing safety infrastructure (broker sync, database backups, scheduled
+  tasks, sacred risk files, and `CAPITAL_PRESERVATION` buy lock).
+- Added core advisor modules under `src/lib/advisor/` (`system-prompt.ts`,
+  `sizing.ts`, `store.ts`, `openrouter-client.ts`, `market-context.ts`) with
+  encrypted-at-rest OpenRouter API key storage via `AppSetting` + `crypto.ts`
+  (no Prisma schema migration), verified Yahoo Finance GBp/GBP/USD quote
+  grounding (filtering LSE zero-volume NAV glitches and flagging USD-on-LSE
+  FX hazards), a GBP risk-first position sizing calculator, and a persistent
+  Decision Journal.
+- Added `/api/advisor/{context,chat,settings,journal}` routes and stripped the
+  top-level navigation (`src/types/index.ts`, `Navbar.tsx`, `src/app/page.tsx`)
+  down to 4 clean tabs: Advisor (`/advisor` with 9 one-click Operating
+  Commands), Portfolio & Sizing (`/advisor/portfolio`), Decision Journal
+  (`/advisor/journal`), and Settings (`/advisor/settings`). The OpenRouter
+  analyst is strictly advisory-only; the user retains final authority over all
+  Trading 212 orders.
+- Verification: `npx vitest run src/lib/advisor/advisor.test.ts` (12/12 passed),
+  `npm run typecheck` (passed), scoped ESLint (passed), `npm run build`
+  (compiled cleanly, 38 static pages), and read-only SQLite check confirmed
+  `operatingMode=CAPITAL_PRESERVATION`. Supports both OpenRouter (with live
+  catalog picker + custom slug) and local Ollama (`/api/tags` auto-detection
+  + `/api/chat`).
+
+## 2026-12-02 - 100x AI Advisor Desk upgrade (Phases 1-3)
+
+- Phase 1 (Grounding, Visual Scorecard & Spend Guard): added best-effort
+  Yahoo Finance fundamentals and next earnings date (`yahoo-finance2`
+  `quoteSummary`, 1h cache) plus verified `ATR14` and `10d/20d` swing lows in
+  `src/lib/advisor/market-context.ts`; added OpenRouter `:online` web-search
+  toggle + citation extraction in `src/lib/advisor/openrouter-client.ts`;
+  added monthly USD/GBP AI spend ledger and warning cap in
+  `src/lib/advisor/store.ts`; added structured 100-Point Scorecard parser
+  (`src/lib/advisor/scorecard.ts`) and pure React `AdvisorMarkdown.tsx` +
+  `ScorecardCard.tsx` components.
+- Phase 2 (Adversarial Multi-Model Committee): added
+  `POST /api/advisor/committee` running Lead Analyst (Bull/Base + Scorecard)
+  against a configurable distinct-family Devil's Advocate model (Bear/Risk
+  Verdict) with side-by-side rendering and 2-click confirmed Trading 212
+  execution cards (`BUY / SELL / SET_STOP`).
+- Phase 3 (Briefings & Closed-Loop Autopsy): added `POST /api/advisor/briefing`
+  for one-click Evening and Weekly Telegram briefings (stop-ratchet check +
+  earnings radar + plain-English verdict) and
+  `POST /api/advisor/journal/autopsy` to fetch live prices against logged
+  Decision Journal entries and benchmark against `VWRL.L`.
+- Verification: `npx vitest run src/lib/advisor/advisor.test.ts` (17/17 passed),
+  scoped ESLint, `npm run build`, and `npm run typecheck` all passed. Zero
+  sacred files modified; `CAPITAL_PRESERVATION` remains active.
+
+## 2026-12-02 - Rule-Bound AI Portfolio Autopilot
+
+- Extracted shared deterministic Trading 212 executor `src/lib/advisor/executor.ts`
+  and added `src/lib/advisor/autopilot.ts` + `/api/advisor/autopilot` +
+  `scripts/run-advisor-autopilot.ts` (`npm run advisor:autopilot`) +
+  `AutopilotPanel.tsx` on `/advisor/settings` and `/advisor/portfolio`.
+- Supports three explicit modes stored in `AppSetting` (`ADVISORY` default,
+  `STOPS_ONLY`, and `FULL_AUTOPILOT`) with deterministic server-side guardrails
+  the LLM cannot override: monotonic stops only, `CORE` holdings kept stop-free,
+  no leverage/cash-capped buys, 2.0% hard risk ceiling, configurable max orders
+  and GBP buy budget per cycle, minimum 100-point scorecard gate for buys,
+  BEARISH regime buy block, optional 2nd-model Devil's Advocate Critic veto,
+  full ExecutionLog + Decision Journal persistence, and Telegram run summaries.
+- Verification: `npx vitest run src/lib/advisor/advisor.test.ts` (19/19 passed),
+  scoped ESLint, `npm run build`, `npm run typecheck`, clean client bundle
+  check, and live dry-run on port 3005. Zero sacred files modified.
+
+## 2026-12-02 - Autopilot hardening and scheduled unattended execution
+
+- Closed all critical and high gaps from the system audit:
+  1. Fail-closed live Trading 212 broker gate in `src/lib/advisor/autopilot.ts`
+     (aborts and alerts Telegram rather than trading on stale DB fallback).
+  2. Concurrency mutex (`advisor.autopilot.lock.v1`, 5-minute TTL) and rolling
+     24-hour executed order & GBP spend caps across repeated runs.
+  3. Regular exchange market-hours gate (`isExchangeOpenForBuy`: LSE
+     08:05-16:25 London, US 09:35-15:55 New York) for autonomous `BUY` orders,
+     minimum 1.5% anti-whipsaw stop distance (`MIN_STOP_DISTANCE_PCT`), and
+     automatic GTC stop-restoration rollback if a `SELL` order fails after
+     cancelling existing stops (`src/lib/advisor/executor.ts`,
+     `src/lib/advisor/trade-proposal.ts`).
+  4. Hard monthly OpenRouter spend-cap circuit breaker (`overCap` pauses
+     autonomous calls and notifies Telegram) and clarified legacy scanner
+     `CAPITAL_PRESERVATION` wording in `formatLiveContextForPrompt`.
+  5. Registered two Windows Scheduled Tasks via
+     `scripts/register-advisor-autopilot-task.ps1` +
+     `scripts/run-advisor-autopilot.bat`: `HybridTurtle-AdvisorAutopilot-Midday`
+     (Mon-Fri 15:30) and `HybridTurtle-AdvisorAutopilot-Evening` (Mon-Fri 20:15).
+- Verification: `npx vitest run src/lib/advisor/advisor.test.ts` (21/21 passed),
+  scoped ESLint, `npm run build`, `npm run typecheck`, zero client-bundle env
+  leaks, and both Windows Scheduled Tasks verified `Ready`. Zero sacred files
+  modified.
+
+## 2026-12-03 - Telegram volume reduction
+
+- Legacy `ORPHAN_T212_FILL` and `TRADE_TRIGGER` alerts are now stored in the
+  database only (`MUTED_LEGACY_TELEGRAM_TYPES` in `src/lib/alert-service.ts`).
+- Autopilot quiet mode (`shouldSendAutopilotTelegram`): runs with no outcomes
+  before 19:00 UK send no Telegram; the evening run always reports.
+- Verification: 27/27 advisor + alert-service tests, build, typecheck.
+
+## 2026-12-08 - Full application audit and port-drift fixes
+
+- Audit report: `reports/APP-AUDIT-2026-12-08.md` (functions, settings,
+  scheduler, install path, docs).
+- Live bug fixed: the legacy watchdog, recovery poller, start-up smoke test,
+  `sanity:live`, and `update.bat` all targeted port 3000 after start.bat moved
+  to 3005. The watchdog had exhausted its restart budget and was raising false
+  "Dashboard down" alerts. New `src/lib/dashboard-url.ts` resolves the port from
+  `DASHBOARD_PORT`, then `.dashboard-port` (written by start.bat, gitignored),
+  then 3005. Cleared `.watchdog-restart-state.json`.
+- Advisor home Execution Guard card now shows the real Autopilot mode instead of
+  always saying "Advisory Only".
+- install.bat: 3005 URL, first-time AI setup steps, optional AI Autopilot
+  schedule step (default ADVISORY), legacy auto-trade step labelled not
+  recommended. `.env.example` NEXTAUTH_URL set to 3005.
+- Docs: new `GETTING-STARTED.md` beginner guide for the AI Advisor; README
+  points to it; legacy guides carry a "Legacy guide" banner.
+- Open items (user decision): commit the uncommitted advisor work; disable the
+  seven legacy trade/scan/typesafe tasks; missed-Autopilot-run alert; log
+  rotation.
+- Verification: typecheck, lint (0/0), vitest 163 files / 2,174 passed, smoke
+  test 4/4 on port 3005. Zero sacred files modified.

@@ -8,8 +8,8 @@ import '@/lib/cache-init';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'HybridTurtle Trading System v6.0',
-  description: 'Systematic trading management platform — rules-based, emotionally-disciplined weekly trading workflow',
+  title: 'Intelligent Investing & Trading',
+  description: 'OpenRouter-powered independent investment research analyst, portfolio adviser, and risk manager for UK Trading 212 ISA',
 };
 
 export default function RootLayout({

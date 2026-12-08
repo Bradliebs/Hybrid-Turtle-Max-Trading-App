@@ -6,6 +6,7 @@
  * Notes: Polls /api/system-status after auto-restart to confirm dashboard recovery.
  *        Extracted from watchdog.ts so it can be unit-tested in isolation.
  */
+import { getDashboardBaseUrl } from '@/lib/dashboard-url';
 
 export interface RecoveryOptions {
   /** Total time to wait for recovery (ms). Default 60s. */
@@ -37,7 +38,7 @@ export async function waitForDashboardRecovery(options: RecoveryOptions = {}): P
     pollIntervalMs = 5000,
     initialDelayMs = 10000,
     fetchTimeoutMs = 3000,
-    url = 'http://localhost:3000/api/system-status',
+    url = `${getDashboardBaseUrl()}/api/system-status`,
     fetchFn = fetch,
     sleepFn = defaultSleep,
     nowFn = Date.now,
