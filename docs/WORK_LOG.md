@@ -1852,3 +1852,22 @@ Answer: no, not for buy or sell decisions.
   rotation.
 - Verification: typecheck, lint (0/0), vitest 163 files / 2,174 passed, smoke
   test 4/4 on port 3005. Zero sacred files modified.
+
+## 2026-12-08 - Audit follow-up: commit, legacy task pause, alerts, log rotation
+
+- Committed and pushed the AI Advisor + audit work as `4e3ea68`; other
+  sessions' in-progress work (politician overlay, day-trader, research
+  scripts) stays uncommitted for separate review.
+- Scheduler manifest: the six legacy scan/trade tasks are `pausable` (disabled
+  is a clean state) and the two Autopilot tasks are known optional tasks.
+  `scripts/pause-legacy-trade-tasks.ps1` disables them (admin; `-Restore`
+  re-enables). Chose `pausable` over removing them from the manifest so the
+  complexity guard on protected scheduled tasks stays intact.
+- Watchdog: Check 6 alerts on a missed 15:30/20:15 Autopilot slot; the
+  zero-buys-on-bullish-day check is skipped when the legacy operating mode
+  blocks buying (it was a false-alert source under CAPITAL_PRESERVATION).
+- `scripts/rotate-logs.mjs` runs from nightly-task.bat (5 MB, keeps `.log.1`).
+- Husky pre-push smoke probe, ngrok hint, install text and local `.env`
+  NEXTAUTH_URL moved off port 3000.
+- Verification: typecheck, lint, full vitest, scheduler audit `[]`,
+  complexity budget PASS, staged snapshot built and tested in isolation.

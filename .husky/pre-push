@@ -24,18 +24,20 @@ if [ -n "$CHANGED" ]; then
   fi
 fi
 
-# Probe localhost:3000 with a short timeout. curl -sfm 2 returns non-zero
-# when the endpoint is unreachable; that's our "skip" signal.
-if curl -sfm 2 http://localhost:3000/api/system-status > /dev/null 2>&1; then
+# Probe the dashboard port start.bat recorded (default 3005) with a short
+# timeout. curl -sfm 2 returns non-zero when unreachable; that's our "skip" signal.
+PORT=$(tr -dc '0-9' < .dashboard-port 2>/dev/null)
+[ -z "$PORT" ] && PORT=3005
+if curl -sfm 2 "http://localhost:$PORT/api/system-status" > /dev/null 2>&1; then
   echo "[pre-push] Dashboard reachable — running smoke test..."
-  if ! BASE_URL=http://localhost:3000 SMOKE_ALLOW_BLOCKED= SMOKE_TRIGGER_SCAN= npm run smoke; then
+  if ! BASE_URL="http://localhost:$PORT" SMOKE_ALLOW_BLOCKED= SMOKE_TRIGGER_SCAN= npm run smoke; then
     echo "[pre-push] Smoke test FAILED. Push aborted."
     echo "[pre-push] Re-run with --no-verify to override after investigating."
     exit 1
   fi
   echo "[pre-push] Smoke test passed."
 else
-  echo "[pre-push] Dashboard not running on localhost:3000 — skipping smoke test."
+  echo "[pre-push] Dashboard not running on localhost:$PORT — skipping smoke test."
 fi
 
 exit 0
